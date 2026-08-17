@@ -12,6 +12,20 @@
   <link rel="stylesheet" crossorigin href="/css/styles.css">
 </head>
 <body>
+  <script>
+    // First-launch session cleanup: clears local storage on first tab load to start fresh
+    if (!sessionStorage.getItem('escape_office_session_initialized')) {
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && (key.startsWith('escape_office_') || key.startsWith('profile_') || key === 'escape_office_player_data')) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach(key => localStorage.removeItem(key));
+      sessionStorage.setItem('escape_office_session_initialized', 'true');
+    }
+  </script>
   <div id="app">
     <!-- Game Canvas -->
     <canvas id="game-canvas"></canvas>
