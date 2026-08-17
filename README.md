@@ -71,7 +71,7 @@ Scores are calculated dynamically at the end of each shift:
 ---
 
 ## 🤖 AI Usage Declaration
-* **AI Tool Used:** Google DeepMind's Antigravity
+* **AI Tool Used:** Microsoft Copilot 
 * **Purpose:** Brainstorming gameplay progression, structuring collision-detection, organizing adaptive boss scaling paths, designing CSS templates, and drafting local profile storage layers.
 * **Participant Validation:** All generated code was reviewed, tested, modified, and validated. No confidential, client, or personal information was entered into the AI tool.
 
