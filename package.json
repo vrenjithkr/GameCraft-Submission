@@ -1,0 +1,35 @@
+{
+  "name": "escape-the-office",
+  "version": "1.0.0",
+  "description": "A top-down stealth comedy arcade mobile and browser game",
+  "main": "index.html",
+  "scripts": {
+    "dev": "python3 -m http.server 3000",
+    "build": "node scripts/build.js",
+    "cap:sync": "node scripts/build.js && npx cap sync",
+    "cap:android": "npx cap open android",
+    "cap:ios": "npx cap open ios",
+    "server": "node server/leaderboard-server.js"
+  },
+  "keywords": [
+    "mobile-game",
+    "arcade",
+    "stealth",
+    "html5-game",
+    "capacitor",
+    "admob"
+  ],
+  "author": "Renjith K R <vrenjithkr@gmail.com>",
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor-community/admob": "^7.2.0",
+    "@capacitor/android": "^7.0.1",
+    "@capacitor/cli": "^7.0.1",
+    "@capacitor/core": "^7.0.1",
+    "@capacitor/haptics": "^7.0.0",
+    "@capacitor/ios": "^7.0.1",
+    "@capacitor/local-notifications": "^7.0.7",
+    "@capacitor/screen-orientation": "^7.0.0",
+    "@capacitor/status-bar": "^7.0.0"
+  }
+}

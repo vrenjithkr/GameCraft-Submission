@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Escape the Office - Top-Down Stealth Arcade Game</title>
+  <meta name="description" content="Clock in, do the bare minimum, and escape past your boss in this thrilling stealth comedy arcade mobile game!">
+  <meta name="theme-color" content="#0ea5e9">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800;900&display=swap" rel="stylesheet">
+  <script type="module" src="./js/monetization.js"></script>
+  <script type="module" src="./js/environments.js"></script>
+  <script type="module" src="./js/notifications.js"></script>
+  <script type="module" crossorigin src="./js/game.js"></script>
+  <link rel="stylesheet" crossorigin href="./css/styles.css">
+</head>
+<body>
+  <script>
+    // Register Service Worker for 100% offline playability
+    if ('serviceWorker' in navigator) {
+      if (window.Capacitor) {
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          for (const r of regs) r.unregister();
+        });
+      } else {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js')
+            .then(reg => console.log('[ServiceWorker] Registered with scope:', reg.scope))
+            .catch(err => console.warn('[ServiceWorker] Registration failed:', err));
+        });
+      }
+    }
+  </script>
+  <div id="app">
+    <!-- Game Canvas -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- HUD Overlay -->
+    <div id="hud" class="ui-layer hidden">
+      <!-- Minimal Mobile-First Top HUD Status Bar -->
+      <header class="hud-top-bar glass">
+        <!-- Left Group: Pause & Quick Objective Chip -->
+        <div class="hud-bar-left">
+          <button id="btn-pause-hud" class="hud-icon-btn" title="Pause Game" aria-label="Pause">⏸️</button>
+          
+          <!-- Objective Pill (Tap to toggle Tasks Drawer) -->
+          <button id="objective-pill" class="objective-pill glass" title="View Quota & Tasks">
+            <span id="objective-pill-text">📋 Quota 0/2 • L1</span>
+            <span class="pill-arrow">▾</span>
+          </button>
+          
+          <div id="hud-net-badge" class="net-badge online">
+            <span class="net-dot"></span>
+            <span id="hud-net-text">ONLINE</span>
+          </div>
+        </div>
+
+        <!-- Center Group: Timer & Floor -->
+        <div class="hud-bar-center" style="display: flex; gap: 6px; align-items: center;">
+          <div id="hud-floor-badge" class="hud-timer-badge" style="background: rgba(15,23,42,0.6); font-size: 0.72rem; padding: 3px 8px; border: 1px solid rgba(255,255,255,0.15); color: #38bdf8;">🏢 F1: Startup Office</div>
+          <div id="hud-countdown-timer" class="hud-timer-badge">⏳ 60s</div>
+        </div>
+
+        <!-- Right Group: Vitals, Boosts, Coins & Sound -->
+        <div class="hud-bar-right">
+          <!-- Mini Stress Bar -->
+          <div class="hud-stress-pill" title="Stress Meter">
+            <span class="stress-icon">😰</span>
+            <div class="meter-bar stress-meter">
+              <div id="stress-fill" class="meter-fill" style="width: 0%;"></div>
+            </div>
+            <span id="stress-value" class="meter-text">0%</span>
+          </div>
+
+          <!-- Coffee Boost Badge -->
+          <div class="stat-badge hud-coffee-badge" title="Coffee Supply">
+            <span class="stat-icon">☕</span>
+            <span id="coffee-count">1</span>
+          </div>
+
+          <!-- Coins Badge -->
+          <div class="stat-badge hud-coin-badge" title="Coins">
+            <span class="stat-icon">🪙</span>
+            <span id="coin-count">0</span>
+          </div>
+
+          <!-- Audio Mute -->
+          <button id="btn-mute-hud" class="hud-icon-btn" title="Toggle Sound">🔊</button>
+
+          <!-- Hidden compatibility elements required by legacy JS code -->
+          <span id="hud-player-name" style="display:none;">Player</span>
+          <span id="hud-live-score" style="display:none;">0</span>
+          <span id="vitals-live-score" style="display:none;">0</span>
+        </div>
+      </header>
+
+      <!-- Collapsible Tasks & Objectives Drawer (Opens from Objective Pill or pinned on Desktop) -->
+      <div id="tasks-drawer" class="tasks-panel glass closed">
+        <div class="panel-header">
+          <div style="display: flex; align-items: center; gap: 6px;">
+            <span class="icon">📋</span>
+            <h3>Daily Quota</h3>
+          </div>
+          <button id="btn-close-tasks-drawer" class="drawer-close-btn" aria-label="Close Tasks Drawer">✕</button>
+        </div>
+        <ul id="task-list">
+          <!-- Dynamically populated -->
+        </ul>
+        <div id="keycard-status" class="keycard-status locked">
+          <span class="keycard-icon">🔑</span>
+          <span class="keycard-text">Turnstile Locked</span>
+        </div>
+
+        <!-- HUD Daily Challenge Info -->
+        <div id="hud-daily-challenge">
+          <div class="challenge-tag">📅 DAILY CHALLENGE</div>
+          <div id="hud-challenge-desc">Loading...</div>
+        </div>
+      </div>
+
+      <!-- Top Center: Alert / Threat Banner -->
+      <div id="alert-banner" class="hud-banner hidden">
+        <span id="alert-text">BOSS IS SUSPICIOUS!</span>
+      </div>
+
+      <!-- Desktop-Only Bottom Controls & Ability Hint Bar (Hidden on Mobile/Touch) -->
+      <div class="hud-bottom glass desktop-only-bar">
+        <div class="ability-slot" id="ability-btn">
+          <div class="ability-icon" id="ability-icon">⚡</div>
+          <div class="ability-info">
+            <div class="ability-name" id="ability-name">Panic Dash</div>
+            <div class="ability-cd" id="ability-cd">READY [Q]</div>
+          </div>
+        </div>
+        <div class="controls-hint">
+          <span><kbd>WASD</kbd> Move</span>
+          <span><kbd>SPACE</kbd> Sprint</span>
+          <span><kbd>C</kbd> Crouch</span>
+          <span><kbd>E</kbd> Interact</span>
+          <span><kbd>Q</kbd> Ability</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mini-Game Modal Overlay -->
+    <div id="minigame-modal" class="modal-overlay hidden">
+      <div class="modal-card glass">
+        <div class="modal-header">
+          <h2 id="minigame-title">Task Mini-Game</h2>
+          <button id="minigame-close" class="close-btn">&times;</button>
+        </div>
+        <div class="modal-body" id="minigame-content">
+          <!-- Dynamic mini-game interface -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Menu Overlay -->
+    <div id="main-menu" class="screen-overlay glass">
+      <div class="menu-dashboard-grid">
+        <!-- Left Column: Player Profile & Daily Challenge -->
+        <div class="menu-column menu-column-left">
+          <div id="player-profile-card" class="glass profile-summary-card">
+            <div id="p-card-avatar" class="avatar-badge">👨‍💻</div>
+            <div class="profile-info">
+              <div id="p-card-name" class="player-name">Gamer</div>
+              <div id="p-card-level" class="player-level">Level 1</div>
+              <div id="p-card-score" class="player-score">Best: 0</div>
+            </div>
+          </div>
+
+          <div id="menu-daily-challenge" class="menu-challenge-card">
+            <div class="challenge-label">📅 DAILY MODIFIER</div>
+            <div id="daily-challenge-title" class="challenge-title">Loading...</div>
+            <div id="daily-challenge-desc" class="challenge-desc">Loading daily requirements...</div>
+          </div>
+        </div>
+
+        <!-- Center Column: Title, Difficulty & Hero Start Shift Button -->
+        <div class="menu-column menu-column-center">
+          <div class="title-container">
+            <div class="badge">STEALTH COMEDY ARCADE</div>
+            <h1 class="game-title">ESCAPE THE <span class="highlight">OFFICE</span></h1>
+            <p class="tagline">Clock in, do the bare minimum, and escape before your boss catches you!</p>
+          </div>
+
+          <div id="menu-difficulty-selection" class="menu-diff-card">
+            <div class="diff-heading">🎮 Select Game Difficulty</div>
+            <div class="diff-btn-group">
+              <button id="btn-diff-easy" class="btn btn-secondary diff-btn">🟢 EASY</button>
+              <button id="btn-diff-medium" class="btn btn-secondary diff-btn">🔵 MEDIUM</button>
+              <button id="btn-diff-hard" class="btn btn-secondary diff-btn">🔴 HARD</button>
+            </div>
+          </div>
+
+          <button id="btn-start-game" class="btn btn-primary btn-hero-start">
+            <span class="btn-icon">▶</span> START SHIFT
+          </button>
+        </div>
+
+        <!-- Right Column: Today's Champions & Action Buttons Grid -->
+        <div class="menu-column menu-column-right">
+          <div id="menu-champions-panel" class="glass menu-champions-card">
+            <h4 class="champions-title">
+              ⚡ TODAY'S CHAMPIONS
+            </h4>
+            <div id="champions-list-container" class="champions-list">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <div class="menu-actions" id="menu-actions-grid">
+            <button id="btn-level-select" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">📋</span> LEVEL SELECT
+            </button>
+            <button id="btn-how-to-play" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">❓</span> HOW TO PLAY
+            </button>
+            <button id="btn-character-select" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">👔</span> ROLES
+            </button>
+            <button id="btn-shop" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">🛒</span> SHOP
+            </button>
+            <button id="btn-leaderboard" class="btn btn-secondary menu-btn-sm" style="border-color: rgba(245,158,11,0.35);">
+              <span class="btn-icon">🏆</span> RANKINGS
+            </button>
+            <button id="btn-hof" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">👑</span> HOF
+            </button>
+            <button id="btn-profiles-main" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">👥</span> PLAYERS
+            </button>
+            <button id="btn-settings-main" class="btn btn-secondary menu-btn-sm">
+              <span class="btn-icon">⚙️</span> SETTINGS
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal Overlay -->
+    <div id="settings-modal" class="modal-overlay hidden">
+      <div class="modal-card glass text-left settings-modal-card">
+        <div class="modal-header">
+          <h2>⚙️ Game Settings</h2>
+          <button id="settings-close" class="close-btn">&times;</button>
+        </div>
+        <div class="settings-body">
+          <div class="setting-item">
+            <label class="setting-label">
+              <span>Audio Sound Effects</span>
+              <input type="checkbox" id="setting-sfx-toggle" checked class="setting-checkbox">
+            </label>
+          </div>
+          <div class="setting-item">
+            <label class="setting-label">
+              <span>Master Volume</span>
+              <span id="setting-vol-text">100%</span>
+            </label>
+            <input type="range" id="setting-vol-range" min="0" max="100" value="100" class="setting-slider">
+          </div>
+          <div class="setting-item">
+            <label class="setting-label">
+              <span>Interaction Rings Glow</span>
+              <input type="checkbox" id="setting-glow-toggle" checked class="setting-checkbox">
+            </label>
+          </div>
+          <div class="setting-item">
+            <label class="setting-label">
+              <span>🔔 Shift Alerts (1pm / 5pm / 8pm)</span>
+              <input type="checkbox" id="setting-notif-toggle" checked class="setting-checkbox">
+            </label>
+          </div>
+          <div class="setting-item" style="display: flex; flex-direction: column; gap: 4px;">
+            <button type="button" id="btn-test-notification" class="btn btn-secondary" style="width: 100%; font-size: 0.8rem; padding: 7px;">
+              🔔 Test Push Notification (3s)
+            </button>
+            <div id="notif-feedback-msg" style="font-size: 0.72rem; color: #38bdf8; text-align: center; display: none;"></div>
+          </div>
+          <div class="setting-reset-wrap">
+            <button id="btn-reset-game-data" class="btn btn-secondary btn-reset">⚠️ Reset All Game Data</button>
+          </div>
+        </div>
+        <button id="btn-save-settings" class="btn btn-primary btn-save-settings">SAVE & CLOSE</button>
+      </div>
+    </div>
+
+    <!-- Profile Selection Modal Overlay -->
+    <div id="profile-modal" class="modal-overlay hidden">
+      <div class="modal-card glass text-left profile-modal-card">
+        <div class="modal-header">
+          <h2>👤 Player Profiles</h2>
+          <button id="profile-modal-close" class="close-btn">&times;</button>
+        </div>
+        <p class="modal-subtitle">Select an existing profile to resume your shift or create a new one.</p>
+        
+        <!-- Profile List -->
+        <div id="profile-list-container" class="profile-list-scroll">
+          <!-- Dynamically populated -->
+        </div>
+
+        <hr class="modal-divider">
+
+        <!-- New Profile Input -->
+        <div class="new-profile-row">
+          <label class="new-profile-label">Create New Profile:</label>
+          <div class="new-profile-input-group">
+            <input type="text" id="input-new-profile-name" placeholder="Enter gamer name..." maxlength="15" class="modal-input">
+            <button id="btn-create-profile" class="btn btn-primary btn-create-prof">CREATE</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Level Select Modal Overlay -->
+    <div id="level-select-modal" class="modal-overlay hidden">
+      <div class="modal-card glass modal-lg">
+        <div class="modal-header">
+          <h2>📋 Select Office Level</h2>
+          <button id="level-select-close" class="close-btn">&times;</button>
+        </div>
+        <div class="level-grid" id="level-grid">
+          <!-- Dynamically populated levels -->
+        </div>
+      </div>
+    </div>
+
+    <!-- How To Play Modal Overlay -->
+    <div id="how-to-play-modal" class="modal-overlay hidden">
+      <div class="modal-card glass modal-lg">
+        <div class="modal-header">
+          <h2>📖 How To Play "Escape the Office"</h2>
+          <button id="how-to-play-close" class="close-btn">&times;</button>
+        </div>
+        <div class="how-to-play-body">
+          <div class="guide-grid">
+            <div class="guide-card">
+              <div class="guide-icon">🎯</div>
+              <h4>1. Core Objective</h4>
+              <p>Complete your daily quota tasks scattered around the office floor, then sprint to the Security Turnstile to escape before 5:00 PM!</p>
+            </div>
+
+            <div class="guide-card">
+              <div class="guide-icon">🕵️</div>
+              <h4>2. Stealth & Interaction Rings</h4>
+              <p>Stand inside the glowing floor rings around desks, printers, and coffee machines. Avoid the Boss’s vision cone! Hide in bathroom stalls or supply closets to lower stress.</p>
+            </div>
+
+            <div class="guide-card">
+              <div class="guide-icon">⌨️</div>
+              <h4>3. Controls</h4>
+              <ul class="guide-controls-list">
+                <li><kbd>WASD</kbd> / <kbd>Arrows</kbd>: Move Employee</li>
+                <li><kbd>SPACEBAR</kbd>: Sprint (Faster, but noisy)</li>
+                <li><kbd>C</kbd>: Crouch (Silent stealth mode)</li>
+                <li><kbd>E</kbd>: Interact when inside glowing ring</li>
+                <li><kbd>Q</kbd>: Trigger Role Special Ability</li>
+                <li><kbd>ESC</kbd>: Pause Game</li>
+              </ul>
+            </div>
+
+            <div class="guide-card">
+              <div class="guide-icon">⚡</div>
+              <h4>4. Stress & Workday Clock</h4>
+              <p>Standing near the boss or failing mini-games raises Stress. Reaching 100% stress or 5:00 PM deadline results in Game Over! Drink coffee to reduce stress.</p>
+            </div>
+          </div>
+          <div style="margin-top: 20px; text-align: center;">
+            <button id="btn-got-it" class="btn btn-primary" style="margin: 0 auto; width: 200px;">GOT IT!</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Menu Modal Overlay -->
+    <div id="pause-modal" class="modal-overlay hidden">
+      <div class="modal-card glass text-center pause-modal-card">
+        <h2 class="pause-title">⏸️ GAME PAUSED</h2>
+        <div class="pause-actions-grid">
+          <button id="pause-btn-resume" class="btn btn-primary pause-resume-btn">▶ RESUME</button>
+          <button id="pause-btn-restart-level" class="btn btn-secondary pause-btn">🔄 RESTART LEVEL</button>
+          <button id="pause-btn-restart-l1" class="btn btn-secondary pause-btn">⏪ RESTART LEVEL 1</button>
+          <button id="pause-btn-level-select" class="btn btn-secondary pause-btn">📋 LEVEL SELECT</button>
+          <button id="pause-btn-change-role" class="btn btn-secondary pause-btn">👤 ROLES</button>
+          <button id="pause-btn-settings" class="btn btn-secondary pause-btn">⚙️ SETTINGS</button>
+          <button id="pause-btn-menu" class="btn btn-secondary pause-btn">🏠 MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Character Select Overlay -->
+    <div id="character-select-modal" class="modal-overlay hidden">
+      <div class="modal-card glass modal-lg">
+        <div class="modal-header">
+          <h2>Select Employee Role</h2>
+          <button id="char-select-close" class="close-btn">&times;</button>
+        </div>
+        <div class="role-grid" id="role-grid">
+          <!-- Dynamic roles list -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Shop Modal Overlay -->
+    <div id="shop-modal" class="modal-overlay hidden">
+      <div class="modal-card glass modal-lg">
+        <div class="modal-header">
+          <h2>Office Supply Shop</h2>
+          <button id="shop-close" class="close-btn">&times;</button>
+        </div>
+        <!-- Shop Monetization / Boost Bar -->
+        <div class="shop-monetization-bar">
+          <button id="btn-free-coins-ad" class="btn btn-primary shop-monetize-btn">
+            <span class="btn-icon">🪙</span> FREE 150 COINS (AD)
+          </button>
+          <button id="btn-remove-ads-iap" class="btn btn-secondary shop-iap-btn">
+            <span class="btn-icon">🚫</span> REMOVE ADS ($1.99)
+          </button>
+        </div>
+        <div class="shop-grid" id="shop-grid">
+          <!-- Dynamic shop catalog -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory / Defeat Modal -->
+    <div id="result-modal" class="modal-overlay hidden">
+      <div class="modal-card glass text-center result-modal-card">
+        <div class="result-modal-header">
+          <div id="result-badge" class="result-badge victory">SHIFT COMPLETED!</div>
+          <h2 id="result-title">YOU ESCAPED!</h2>
+          <p id="result-subtitle">You made it out of the office at 5:00 PM without getting fired!</p>
+        </div>
+        
+        <div class="result-modal-body">
+          <div class="result-stats-col">
+            <div class="result-stats" id="result-stats-grid">
+              <div class="stat-box">
+                <span class="stat-value" id="result-time">01:45</span>
+                <span class="stat-label">Time</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-value" id="result-tasks">3/3</span>
+                <span class="stat-label">Tasks</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-value" id="result-coins">+150 🪙</span>
+                <span class="stat-label">Coins</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-value" id="result-score">0</span>
+                <span class="stat-label">Score</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-value" id="result-best-score">0</span>
+                <span class="stat-label">Best</span>
+              </div>
+              <div class="stat-box" id="result-grade-box">
+                <span class="stat-value" id="result-grade">S+</span>
+                <span class="stat-label">Grade</span>
+              </div>
+            </div>
+
+            <!-- Performance Rank Tip / Announcements -->
+            <div class="result-tip-card">
+              <p id="result-rank-change-msg" style="display: none;"></p>
+              <p id="result-streak-msg" style="display: none;"></p>
+              <p id="result-challenge-msg" style="display: none;"></p>
+              <p id="result-rank-tip">Next time, try completing under 3 minutes for an S+ rank!</p>
+            </div>
+          </div>
+
+          <div class="result-actions-col">
+            <!-- Victory Options (Only when Level Escaped) -->
+            <div id="result-actions-victory" class="modal-actions hidden result-actions-group">
+              <button id="btn-double-ad" class="btn btn-secondary result-ad-btn">
+                ⭐ DOUBLE REWARDS (AD)
+              </button>
+              <button id="btn-continue" class="btn btn-primary">▶ NEXT LEVEL</button>
+              <button id="btn-replay-victory" class="btn btn-secondary">🔄 REPLAY</button>
+              <button id="btn-return-menu-v" class="btn btn-secondary">🏠 MAIN MENU</button>
+            </div>
+
+            <!-- Defeat Options (Only on Game Over / Failure) -->
+            <div id="result-actions-defeat" class="modal-actions hidden result-actions-group">
+              <button id="btn-revive-ad" class="btn btn-primary result-revive-btn">
+                ☕ REVIVE (WATCH AD)
+              </button>
+              <button id="btn-retry-level" class="btn btn-secondary">🔄 RETRY LEVEL</button>
+              <button id="btn-return-menu-d" class="btn btn-secondary">🏠 MAIN MENU</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ad Simulator / Sponsored Video Modal Overlay -->
+    <div id="ad-simulator-modal" class="modal-overlay hidden" style="z-index: 3000;">
+      <div class="modal-card glass text-center ad-simulator-card">
+        <div class="ad-sim-sponsor" id="ad-sim-sponsor">SPONSORED BY OMNICORP</div>
+        <h2 id="ad-sim-title" class="ad-sim-title">🎁 REWARDED VIDEO AD</h2>
+        <p id="ad-sim-desc" class="ad-sim-desc">Watch this short message to claim your reward</p>
+        
+        <div class="ad-video-mockup">
+          <div class="ad-video-icon">☕</div>
+          <div class="ad-video-name">OmniCorp Premium Breakroom Coffee</div>
+          <div class="ad-video-tag">"Powering your workday escapes since 1999"</div>
+          <div class="ad-video-timer" id="ad-sim-timer">5s</div>
+        </div>
+        
+        <div class="ad-progress-bar">
+          <div id="ad-sim-progress" class="ad-progress-fill"></div>
+        </div>
+
+        <button id="ad-sim-close" class="btn btn-secondary ad-sim-close-btn" disabled>Reward in 5s</button>
+      </div>
+    </div>
+
+    <!-- Onboarding Profile Setup Modal Overlay -->
+    <div id="profile-setup-modal" class="modal-overlay hidden" style="z-index: 2000;">
+      <div class="modal-card glass text-center profile-setup-card">
+        <div class="setup-header">
+          <h2>Welcome to Office Escape 🏢</h2>
+          <p>Create your corporate profile to start your shifts!</p>
+        </div>
+        
+        <div class="setup-grid">
+          <!-- Left: Avatar Selector -->
+          <div class="setup-avatar-col">
+            <label class="setup-label">Employee Avatar:</label>
+            <div id="setup-avatar-display" class="setup-avatar-box">👨‍💻</div>
+            <button id="btn-random-avatar" class="btn btn-secondary btn-sm" type="button">🎲 Randomize</button>
+          </div>
+
+          <!-- Right: Details Form -->
+          <div class="setup-form-col">
+            <div class="setup-field">
+              <label class="setup-label">Player Name *</label>
+              <input type="text" id="setup-profile-name" placeholder="Enter name (3-15 chars)..." maxlength="15" class="setup-input">
+            </div>
+            <div class="setup-field">
+              <label class="setup-label">Country</label>
+              <div class="setup-country-badge">
+                <span id="setup-flag">🇺🇸</span>
+                <span id="setup-country-name">United States</span>
+              </div>
+            </div>
+            <button id="btn-save-profile" class="btn btn-primary setup-submit-btn">CONTINUE TO GAME</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Global Leaderboards Modal Overlay -->
+    <div id="leaderboard-modal" class="modal-overlay hidden" style="z-index: 1500;">
+      <div class="modal-card glass text-left leaderboard-modal-card">
+        <div class="modal-header">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <h2 style="margin: 0; display: flex; align-items: center; gap: 6px; font-size: 1.2rem;">🏆 Leaderboard</h2>
+            <span id="leaderboard-net-status" class="leaderboard-net-pill">🟢 LIVE SYNC</span>
+          </div>
+          <button id="leaderboard-close" class="close-btn">&times;</button>
+        </div>
+        
+        <!-- Tab Bar -->
+        <div class="leaderboard-tabs">
+          <button class="btn btn-secondary btn-sm l-tab-btn active" data-tab="global">🏆 Global</button>
+          <button class="btn btn-secondary btn-sm l-tab-btn" data-tab="country">🌍 Country</button>
+          <button class="btn btn-secondary btn-sm l-tab-btn" data-tab="weekly">⭐ Weekly</button>
+          <button class="btn btn-secondary btn-sm l-tab-btn" data-tab="daily">🔥 Daily</button>
+        </div>
+
+        <!-- Leaderboard Table Container -->
+        <div id="leaderboard-list-container" class="leaderboard-list-scroll">
+          <!-- Dynamically populated entries -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Hall of Fame Modal Overlay -->
+    <div id="hof-modal" class="modal-overlay hidden" style="z-index: 1500;">
+      <div class="modal-card glass text-center hof-modal-card">
+        <div class="modal-header">
+          <h2 style="margin: 0; display: flex; align-items: center; gap: 8px; justify-content: center; width: 100%; font-size: 1.2rem;">👑 Hall of Fame</h2>
+          <button id="hof-close" class="close-btn">&times;</button>
+        </div>
+        <p class="hof-subtitle">Top 10 Legendary Employees of all time</p>
+        <div id="hof-list-container" class="hof-list-scroll">
+          <!-- Dynamically populated trophy cards -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Statistics Modal Overlay -->
+    <div id="stats-modal" class="modal-overlay hidden" style="z-index: 1500;">
+      <div class="modal-card glass text-left stats-modal-card">
+        <div class="modal-header">
+          <h2 style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 1.2rem;">📊 Statistics Dashboard</h2>
+          <button id="stats-close" class="close-btn">&times;</button>
+        </div>
+        <div id="stats-content-container" class="stats-list-scroll">
+          <!-- Stat boxes grid -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const resetBtn = document.getElementById('btn-reset-game-data');
+      if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+          if (confirm("🚨 WARNING: This will permanently delete all save profiles, high scores, coins, and settings. Are you sure you want to completely reset the game?")) {
+            const keysToRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+              const key = localStorage.key(i);
+              if (key && (key.startsWith('escape_office_') || key.startsWith('profile_') || key === 'escape_office_player_data')) {
+                keysToRemove.push(key);
+              }
+            }
+            keysToRemove.forEach(key => localStorage.removeItem(key));
+            alert('🔄 Game reset successful! Reloading...');
+            window.location.reload();
+          }
+        });
+      }
+    });
+  </script>
+</body>
+</html>

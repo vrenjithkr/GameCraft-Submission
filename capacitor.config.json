@@ -1,0 +1,22 @@
+{
+  "appId": "com.officegame.escapetheoffice",
+  "appName": "Escape the Office",
+  "webDir": "www",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "launchAutoHide": true,
+      "backgroundColor": "#0f172a"
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK"
+    },
+    "ScreenOrientation": {
+      "orientation": "landscape"
+    }
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Escape the Office",
+  "short_name": "OfficeEscape",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0f172a",
+  "theme_color": "#0ea5e9",
+  "description": "Clock in, do the bare minimum, and escape past your boss in this thrilling stealth comedy arcade game!",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "arcade"]
+}
